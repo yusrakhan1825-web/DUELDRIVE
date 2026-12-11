@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DUEL DRIVE</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <b>DUEL<span>DRIVE</span></b
+        ><small>ONLINE 3D RACING</small>
+      </header>
+      <section id="lobby">
+        <p class="tag">REAL-TIME MULTIPLAYER</p>
+        <h1>ONE TRACK.<br /><em>TWO RIVALS.</em></h1>
+        <div class="cards">
+          <article>
+            <h2>YOUR DRIVER</h2>
+            <label>USERNAME</label
+            ><input
+              id="username"
+              maxlength="16"
+              placeholder="Your name"
+            /><label>CAR COLOR</label
+            ><input id="color" type="color" value="#ff405d" />
+            <p>W = accelerate · A / D = steer</p>
+          </article>
+          <article>
+            <h2>RACE LOBBY</h2>
+            <button id="create">CREATE ROOM</button><label>ROOM CODE</label
+            ><input
+              id="code"
+              maxlength="6"
+              placeholder="6-LETTER CODE"
+            /><button id="join" class="secondary">JOIN ROOM</button>
+            <p id="msg">Connect and invite a friend.</p>
+          </article>
+        </div>
+      </section>
+      <section id="waiting" class="hide">
+        <p class="tag">PRIVATE ROOM</p>
+        <h1>READY TO <em>RACE?</em></h1>
+        <div class="room">
+          ROOM CODE <strong id="roomCode">------</strong
+          ><button id="copy">COPY</button>
+        </div>
+        <div class="versus">
+          <div>
+            <i id="sw1"></i>
+            <h2 id="n1">Player 1</h2>
+          </div>
+          <b>VS</b>
+          <div>
+            <i id="sw2"></i>
+            <h2 id="n2">Waiting...</h2>
+          </div>
+        </div>
+        <p id="waitMsg">Share the code with your friend.</p>
+        <button id="start" class="hide">START RACE</button
+        ><button id="leave" class="secondary">LEAVE ROOM</button>
+      </section>
+      <section id="racing" class="hide">
+        <nav>
+          <b>DUEL<span>DRIVE</span></b
+          ><span id="state">RACE IN PROGRESS</span
+          ><button id="exit" class="secondary">EXIT</button>
+        </nav>
+        <div class="hud">
+          <span id="p1">YOU 0%</span>
+          <div class="bar"><i id="bar1"></i></div>
+          <span id="p2">RIVAL 0%</span>
+        </div>
+        <div id="stage">
+          <div id="three"></div>
+          <div id="count" class="count hide">3</div>
+          <div id="result" class="result hide">
+            <h1 id="winner">YOU WIN!</h1>
+            <p id="wintext"></p>
+            <button id="rematch">RACE AGAIN</button
+            ><button id="back" class="secondary">BACK TO LOBBY</button>
+          </div>
+        </div>
+        <p class="help">W accelerate · A/D steer · First to finish wins</p>
+      </section>
+    </main>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
