@@ -1,4 +1,3 @@
-
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -37,7 +36,14 @@ const db = getDatabase(app);
 
 const $ = id => document.getElementById(id);
 
-// GAME STATE
+// GAME SETTINGS
+const RACE_LENGTH = 220;
+const PROGRESS_DISTANCE = 8500;
+const ROAD_LIMIT = 5.1;
+const COLLISION_DISTANCE = 3.9;
+const COLLISION_WIDTH = 2.6;
+
+// STATE
 let uid = null;
 let room = null;
 let host = false;
@@ -75,10 +81,15 @@ let winnerCheckRunning = false;
 let speedText = null;
 let nitroFill = null;
 let nitroTitle = null;
+
 let boostActive = false;
+let collisionCooldown = 0;
+let collisionShake = 0;
+let collisionDirection = 0;
 
 const keys = {};
-const RACE_LENGTH = 220;
+
+let opponentData = null;
 
 // HELPERS
 function say(message) {
@@ -124,6 +135,12 @@ function makeMaterial(color, metalness = 0, roughness = 0.6) {
   });
 }
 
+function clearKeys() {
+  Object.keys(keys).forEach(key => {
+    keys[key] = false;
+  });
+}
+
 // AUTH
 const authReady = signInAnonymously(auth).then(result => {
   uid = result.user.uid;
@@ -141,7 +158,7 @@ $("create").onclick = async () => {
       name: playerName(),
       color: playerColor(),
       progress: 0,
-      x: 0,
+      x: -2.2,
       connected: true
     };
 
@@ -208,7 +225,7 @@ $("join").onclick = async () => {
       name: playerName(),
       color: playerColor(),
       progress: 0,
-      x: 0,
+      x: 2.2,
       connected: true
     };
 
@@ -359,12 +376,13 @@ $("start").onclick = async () => {
   }
 };
 
-// CREATE DETAILED SPORTS CAR
+// CAR CREATION
 function createCar(carColor) {
   const car = new THREE.Group();
 
   const paint = makeMaterial(carColor, 0.75, 0.22);
   const darkPaint = makeMaterial(0x101722, 0.55, 0.3);
+
   const glass = new THREE.MeshPhysicalMaterial({
     color: 0x142d43,
     metalness: 0.45,
@@ -375,8 +393,14 @@ function createCar(carColor) {
 
   const rubber = makeMaterial(0x090b10, 0, 0.9);
   const rim = makeMaterial(0xa9b7c5, 0.9, 0.2);
-  const light = new THREE.MeshBasicMaterial({ color: 0xe8f8ff });
-  const redLight = new THREE.MeshBasicMaterial({ color: 0xff183d });
+
+  const light = new THREE.MeshBasicMaterial({
+    color: 0xe8f8ff
+  });
+
+  const redLight = new THREE.MeshBasicMaterial({
+    color: 0xff183d
+  });
 
   function part(geometry, material, px, py, pz) {
     const mesh = new THREE.Mesh(geometry, material);
@@ -387,58 +411,43 @@ function createCar(carColor) {
     return mesh;
   }
 
-  // Main body
   part(new THREE.BoxGeometry(1.75, 0.48, 3.6), paint, 0, 0.58, 0);
 
-  // Front hood
   part(new THREE.BoxGeometry(1.68, 0.18, 1.05), paint, 0, 0.82, -1.13);
 
-  // Rear section
   part(new THREE.BoxGeometry(1.68, 0.22, 0.8), paint, 0, 0.79, 1.25);
 
-  // Cabin
-  const cabin = part(
+  part(
     new THREE.BoxGeometry(1.28, 0.65, 1.65),
     glass,
     0, 1.08, -0.02
   );
 
-  cabin.scale.z = 0.94;
-
-  // Roof
   part(
     new THREE.BoxGeometry(1.2, 0.12, 0.95),
     darkPaint,
     0, 1.44, 0.12
   );
 
-  // Front bumper
   part(
     new THREE.BoxGeometry(1.72, 0.17, 0.2),
     darkPaint,
     0, 0.38, -1.78
   );
 
-  // Rear bumper
   part(
     new THREE.BoxGeometry(1.72, 0.17, 0.2),
     darkPaint,
     0, 0.38, 1.78
   );
 
-  // Front headlights
   for (const side of [-1, 1]) {
-    const headlight = part(
+    part(
       new THREE.BoxGeometry(0.42, 0.12, 0.08),
       light,
       side * 0.57, 0.68, -1.82
     );
 
-    const glow = new THREE.PointLight(0x9bdcff, 0.5, 7);
-    glow.position.set(side * 0.57, 0.7, -2);
-    car.add(glow);
-
-    // Rear lights
     part(
       new THREE.BoxGeometry(0.45, 0.13, 0.08),
       redLight,
@@ -446,7 +455,6 @@ function createCar(carColor) {
     );
   }
 
-  // Wheels
   const wheels = [];
 
   for (const side of [-1, 1]) {
@@ -471,20 +479,11 @@ function createCar(carColor) {
       hub.rotation.z = Math.PI / 2;
       wheelGroup.add(hub);
 
-      const center = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.065, 0.25, 12),
-        darkPaint
-      );
-
-      center.rotation.z = Math.PI / 2;
-      wheelGroup.add(center);
-
       car.add(wheelGroup);
       wheels.push(wheelGroup);
     }
   }
 
-  // Rear spoiler
   part(
     new THREE.BoxGeometry(1.65, 0.09, 0.28),
     darkPaint,
@@ -497,10 +496,7 @@ function createCar(carColor) {
       darkPaint,
       side * 0.55, 0.95, 1.55
     );
-  }
 
-  // Side skirts
-  for (const side of [-1, 1]) {
     part(
       new THREE.BoxGeometry(0.12, 0.18, 2.3),
       darkPaint,
@@ -508,7 +504,6 @@ function createCar(carColor) {
     );
   }
 
-  // Underglow
   const underglow = new THREE.PointLight(carColor, 1.1, 4);
   underglow.position.set(0, 0.15, 0);
   car.add(underglow);
@@ -519,10 +514,60 @@ function createCar(carColor) {
   return car;
 }
 
-// ADD SCENERY
-function addScenery() {
+// ROAD AND SCENERY
+function buildRoad() {
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 300),
+    makeMaterial(0x252d38, 0.1, 0.85)
+  );
+
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, -0.08, -110);
+  road.receiveShadow = true;
+  scene.add(road);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(300, 400),
+    makeMaterial(0x244b38)
+  );
+
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.13;
+  ground.position.z = -100;
+  scene.add(ground);
+
+  for (const side of [-1, 1]) {
+    const edge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 0.16, 300),
+      makeMaterial(0xd8ff54)
+    );
+
+    edge.position.set(side * 6.85, 0.02, -110);
+    scene.add(edge);
+
+    const barrier = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.6, 300),
+      makeMaterial(0x8794a3, 0.7, 0.3)
+    );
+
+    barrier.position.set(side * 7.5, 0.3, -110);
+    scene.add(barrier);
+  }
+
+  for (let z = -145; z <= 20; z += 9) {
+    const mark = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.035, 3.8),
+      new THREE.MeshBasicMaterial({ color: 0xf3f5f7 })
+    );
+
+    mark.position.set(0, 0.015, z);
+    scene.add(mark);
+    roadMarks.push(mark);
+  }
+
   const treeMaterial = makeMaterial(0x174c39);
   const trunkMaterial = makeMaterial(0x69452e);
+
   const buildingMaterials = [
     makeMaterial(0x26384e),
     makeMaterial(0x35445a),
@@ -553,16 +598,14 @@ function addScenery() {
       tree.position.set(side * (10 + Math.random() * 3), 0, z);
       scene.add(tree);
 
-      scenery.push({
-        object: tree,
-        type: "tree"
-      });
+      scenery.push({ object: tree });
 
-      // Buildings farther away
+      const buildingHeight = 5 + Math.random() * 12;
+
       const building = new THREE.Mesh(
         new THREE.BoxGeometry(
           3 + Math.random() * 3,
-          5 + Math.random() * 12,
+          buildingHeight,
           3 + Math.random() * 3
         ),
         buildingMaterials[
@@ -572,77 +615,18 @@ function addScenery() {
 
       building.position.set(
         side * (19 + Math.random() * 8),
-        building.geometry.parameters.height / 2,
+        buildingHeight / 2,
         z - 5
       );
 
       building.castShadow = true;
       scene.add(building);
 
-      scenery.push({
-        object: building,
-        type: "building"
-      });
+      scenery.push({ object: building });
     }
   }
-}
 
-// BUILD ROAD
-function buildRoad() {
-  const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 260),
-    makeMaterial(0x252d38, 0.1, 0.85)
-  );
-
-  road.rotation.x = -Math.PI / 2;
-  road.position.set(0, -0.08, -110);
-  road.receiveShadow = true;
-  scene.add(road);
-
-  // Grass
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(300, 300),
-    makeMaterial(0x244b38)
-  );
-
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.13;
-  ground.position.z = -100;
-  scene.add(ground);
-
-  // Road edge strips
-  for (const side of [-1, 1]) {
-    const edge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.2, 0.16, 260),
-      makeMaterial(0xd8ff54)
-    );
-
-    edge.position.set(side * 6.85, 0.02, -110);
-    scene.add(edge);
-
-    // Safety barriers
-    const barrier = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.6, 260),
-      makeMaterial(0x8794a3, 0.7, 0.3)
-    );
-
-    barrier.position.set(side * 7.5, 0.3, -110);
-    scene.add(barrier);
-  }
-
-  // Lane markings
-  for (let z = -145; z <= 20; z += 9) {
-    const mark = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.035, 3.8),
-      new THREE.MeshBasicMaterial({ color: 0xf3f5f7 })
-    );
-
-    mark.position.set(0, 0.015, z);
-    scene.add(mark);
-    roadMarks.push(mark);
-  }
-
-  // Roadside lights
+  // ROAD LIGHTS
   for (let z = -140; z <= 15; z += 25) {
     for (const side of [-1, 1]) {
       const pole = new THREE.Mesh(
@@ -661,32 +645,37 @@ function buildRoad() {
       lamp.position.set(side * 8.4, 4.05, z);
       scene.add(lamp);
 
-      const glow = new THREE.PointLight(0xcaff9b, 0.5, 8);
-      glow.position.copy(lamp.position);
-      scene.add(glow);
-
-      scenery.push({ object: pole, type: "light" });
-      scenery.push({ object: lamp, type: "light" });
+      scenery.push({ object: pole });
+      scenery.push({ object: lamp });
     }
   }
 }
 
-// GAME HUD
+// HUD AND MOBILE CONTROLS
 function createGameHUD() {
   const stage = $("stage");
 
+  const oldHud = stage.querySelector(".game-hud");
+  const oldControls = stage.querySelector(".touch-controls");
+
+  if (oldHud) oldHud.remove();
+  if (oldControls) oldControls.remove();
+
   const hud = document.createElement("div");
   hud.className = "game-hud";
+
   hud.innerHTML = `
     <div class="speed-panel">
       <div class="speed-number" id="speedNumber">0</div>
       <div class="speed-unit">KM / H</div>
     </div>
+
     <div class="nitro-panel">
       <div class="nitro-title">
         <span id="nitroTitle">NITRO BOOST</span>
         <span id="nitroPercent">100%</span>
       </div>
+
       <div class="nitro-track">
         <div class="nitro-fill" id="nitroFill"></div>
       </div>
@@ -699,16 +688,20 @@ function createGameHUD() {
   nitroFill = hud.querySelector("#nitroFill");
   nitroTitle = hud.querySelector("#nitroTitle");
 
-  // Touch controls
   const controls = document.createElement("div");
   controls.className = "touch-controls";
 
   controls.innerHTML = `
-    <div>
+    <div class="control-group">
       <button id="touchLeft">◀</button>
       <button id="touchRight">▶</button>
     </div>
-    <button class="boost-touch" id="touchBoost">NITRO</button>
+
+    <div class="control-group">
+      <button class="brake-touch" id="touchBrake">BRAKE</button>
+      <button class="accelerate-touch" id="touchAccelerate">GO</button>
+      <button class="boost-touch" id="touchBoost">NITRO</button>
+    </div>
   `;
 
   stage.appendChild(controls);
@@ -716,23 +709,31 @@ function createGameHUD() {
   const bindTouch = (id, key) => {
     const button = document.getElementById(id);
 
-    button.addEventListener("pointerdown", event => {
+    const press = event => {
       event.preventDefault();
       keys[key] = true;
-      button.setPointerCapture(event.pointerId);
-    });
 
-    const release = () => {
+      try {
+        button.setPointerCapture(event.pointerId);
+      } catch {}
+    };
+
+    const release = event => {
+      if (event) event.preventDefault();
       keys[key] = false;
     };
 
+    button.addEventListener("pointerdown", press);
     button.addEventListener("pointerup", release);
     button.addEventListener("pointercancel", release);
     button.addEventListener("lostpointercapture", release);
+    button.addEventListener("contextmenu", e => e.preventDefault());
   };
 
   bindTouch("touchLeft", "a");
   bindTouch("touchRight", "d");
+  bindTouch("touchBrake", "s");
+  bindTouch("touchAccelerate", "w");
   bindTouch("touchBoost", "shift");
 }
 
@@ -743,6 +744,7 @@ function buildWorld() {
   cars = {};
   scenery = [];
   roadMarks = [];
+  opponentData = null;
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x91b9cf);
@@ -752,12 +754,10 @@ function buildWorld() {
     68,
     root.clientWidth / Math.max(root.clientHeight, 1),
     0.1,
-    300
+    350
   );
 
-  // Third-person chase camera
-  camera.position.set(0, 4.2, 9.5);
-  camera.lookAt(0, 1, -6);
+  camera.position.set(0, 4.5, 9.5);
 
   if (renderer) {
     renderer.dispose();
@@ -769,7 +769,10 @@ function buildWorld() {
     powerPreference: "high-performance"
   });
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.7));
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio || 1, 1.5)
+  );
+
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -779,7 +782,6 @@ function buildWorld() {
   root.innerHTML = "";
   root.appendChild(renderer.domElement);
 
-  // Lighting
   scene.add(
     new THREE.HemisphereLight(0xd9efff, 0x35503d, 2.1)
   );
@@ -795,7 +797,6 @@ function buildWorld() {
   scene.add(sun);
 
   buildRoad();
-  addScenery();
 
   const players = getPlayers();
   const me = players.find(p => p.uid === uid);
@@ -805,13 +806,23 @@ function buildWorld() {
     throw new Error("Your player data is missing.");
   }
 
+  // Each player starts in a separate lane.
+  x = host ? -2.2 : 2.2;
+
   cars[uid] = createCar(me.color || "#ff405d");
-  cars[uid].position.set(0, 0, 0);
+  cars[uid].position.set(x, 0, 0);
   scene.add(cars[uid]);
 
   if (opponent) {
+    opponentData = opponent;
+
     cars[opponent.uid] = createCar(opponent.color || "#31b9ff");
-    cars[opponent.uid].position.set(2.2, 0, -12);
+    cars[opponent.uid].position.set(
+      Number(opponent.x) || (host ? 2.2 : -2.2),
+      0,
+      0
+    );
+
     scene.add(cars[opponent.uid]);
   }
 
@@ -824,15 +835,17 @@ function resizeGame() {
   if (!renderer || !camera) return;
 
   const element = $("three");
+
   const width = Math.max(element.clientWidth, 1);
   const height = Math.max(element.clientHeight, 1);
 
   renderer.setSize(width, height, false);
+
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
 }
 
-// START RACE ON BOTH DEVICES
+// START RACE
 function startRace(startTime) {
   if (startTime === currentRaceStart) return;
 
@@ -843,15 +856,16 @@ function startRace(startTime) {
   winnerCheckRunning = false;
 
   progress = 0;
-  x = 0;
   speed = 0;
   nitro = 100;
   boostActive = false;
+
+  collisionCooldown = 0;
+  collisionShake = 0;
+  collisionDirection = 0;
+
   sent = 0;
-
-  Object.keys(keys).forEach(key => keys[key] = false);
-
-  showScreen("racing");
+  clearKeys();
 
   if (playersUnsubscribe) {
     playersUnsubscribe();
@@ -860,6 +874,8 @@ function startRace(startTime) {
 
   if (countdownTimer) clearInterval(countdownTimer);
   if (countdownTimeout) clearTimeout(countdownTimeout);
+
+  showScreen("racing");
 
   try {
     buildWorld();
@@ -870,13 +886,14 @@ function startRace(startTime) {
 
   $("result").classList.add("hide");
   $("count").classList.remove("hide");
+
   $("p1").textContent = "YOU 0%";
   $("p2").textContent = "RIVAL 0%";
   $("bar1").style.width = "0%";
 
   update(ref(db, `rooms/${room}/players/${uid}`), {
     progress: 0,
-    x: 0,
+    x,
     finishedAt: null
   }).catch(showError);
 
@@ -900,45 +917,50 @@ function startRace(startTime) {
   updateCountdown();
   countdownTimer = setInterval(updateCountdown, 100);
 
-  // OPPONENT LISTENER
+  // OPPONENT DATA LISTENER
   playersUnsubscribe = onValue(
     ref(db, `rooms/${room}/players`),
 
     snapshot => {
       const players = Object.values(snapshot.val() || {});
 
-      players.forEach(player => {
-        if (player.uid === uid) return;
+      const opponent = players.find(player => player.uid !== uid);
 
-        if (!cars[player.uid] && scene) {
-          cars[player.uid] = createCar(player.color || "#31b9ff");
-          scene.add(cars[player.uid]);
+      if (opponent) {
+        opponentData = opponent;
+
+        if (!cars[opponent.uid] && scene) {
+          cars[opponent.uid] = createCar(
+            opponent.color || "#31b9ff"
+          );
+
+          scene.add(cars[opponent.uid]);
         }
 
-        if (!cars[player.uid]) return;
-
-        // Keep opponent positioned relative to our own car.
-        const opponentProgress = Number(player.progress) || 0;
-
-        cars[player.uid].position.x = Number(player.x) || 0;
-        cars[player.uid].position.z =
-          (progress - opponentProgress) * RACE_LENGTH;
-
         $("p2").textContent =
-          "RIVAL " + Math.floor(opponentProgress * 100) + "%";
-      });
+          "RIVAL " + Math.floor(
+            (Number(opponent.progress) || 0) * 100
+          ) + "%";
+      }
 
-      // HOST DECLARES WINNER
+      // HOST CHECKS WINNER
       if (host && !winnerCheckRunning) {
-        const finishedPlayer = players.find(player => player.finishedAt);
+        const finishedPlayer = players.find(
+          player => player.finishedAt
+        );
 
         if (finishedPlayer) {
           winnerCheckRunning = true;
 
           runTransaction(
             ref(db, `rooms/${room}/meta`),
+
             meta => {
-              if (meta && meta.status === "racing" && !meta.winnerUid) {
+              if (
+                meta &&
+                meta.status === "racing" &&
+                !meta.winnerUid
+              ) {
                 meta.winnerUid = finishedPlayer.uid;
                 meta.status = "finished";
               }
@@ -957,7 +979,7 @@ function startRace(startTime) {
   );
 }
 
-// KEYBOARD
+// KEYBOARD CONTROLS
 window.addEventListener("keydown", event => {
   const key = event.key.toLowerCase();
 
@@ -975,11 +997,9 @@ window.addEventListener("keyup", event => {
   keys[event.key.toLowerCase()] = false;
 });
 
-window.addEventListener("blur", () => {
-  Object.keys(keys).forEach(key => keys[key] = false);
-});
+window.addEventListener("blur", clearKeys);
 
-// UPDATE HUD
+// HUD UPDATE
 function updateHUD() {
   if (speedText) {
     speedText.textContent = Math.round(speed);
@@ -990,13 +1010,72 @@ function updateHUD() {
   }
 
   const percent = $("nitroPercent");
+
   if (percent) {
     percent.textContent = Math.round(nitro) + "%";
   }
 
   if (nitroTitle) {
-    nitroTitle.classList.toggle("nitro-active", boostActive);
+    nitroTitle.classList.toggle(
+      "nitro-active",
+      boostActive
+    );
   }
+}
+
+// COLLISION SYSTEM
+function checkCollision(dt) {
+  if (!opponentData || !cars[uid]) return;
+
+  const opponentProgress = Number(opponentData.progress) || 0;
+  const opponentX = Number(opponentData.x) || 0;
+
+  const relativeZ =
+    (progress - opponentProgress) * RACE_LENGTH;
+
+  const distanceX = x - opponentX;
+
+  const closeBehindOrAhead =
+    Math.abs(relativeZ) < COLLISION_DISTANCE;
+
+  const closeSideways =
+    Math.abs(distanceX) < COLLISION_WIDTH;
+
+  if (closeBehindOrAhead && closeSideways) {
+    const direction = distanceX === 0
+      ? (uid > opponentData.uid ? 1 : -1)
+      : Math.sign(distanceX);
+
+    if (collisionCooldown <= 0) {
+      collisionCooldown = 0.75;
+      collisionShake = 0.35;
+      collisionDirection = direction;
+
+      speed *= 0.72;
+
+      // Push the local car away from the opponent.
+      x += direction * 0.9;
+      x = THREE.MathUtils.clamp(x, -ROAD_LIMIT, ROAD_LIMIT);
+    }
+
+    // Prevent cars from occupying the same space.
+    const safeGap = 2.35;
+
+    if (Math.abs(distanceX) < safeGap) {
+      const push = (safeGap - Math.abs(distanceX)) * direction;
+
+      x += push * Math.min(dt * 5, 0.5);
+
+      x = THREE.MathUtils.clamp(
+        x,
+        -ROAD_LIMIT,
+        ROAD_LIMIT
+      );
+    }
+  }
+
+  collisionCooldown = Math.max(0, collisionCooldown - dt);
+  collisionShake = Math.max(0, collisionShake - dt);
 }
 
 // GAME LOOP
@@ -1009,6 +1088,7 @@ function gameLoop(time) {
   if (active && !ended && cars[uid]) {
     const accelerating = keys.w || keys.arrowup;
     const braking = keys.s || keys.arrowdown;
+
     const steeringLeft = keys.a || keys.arrowleft;
     const steeringRight = keys.d || keys.arrowright;
 
@@ -1046,17 +1126,20 @@ function gameLoop(time) {
     if (steeringLeft) x -= steeringPower * dt;
     if (steeringRight) x += steeringPower * dt;
 
-    x = THREE.MathUtils.clamp(x, -4.7, 4.7);
+    x = THREE.MathUtils.clamp(x, -ROAD_LIMIT, ROAD_LIMIT);
 
-    // PROGRESS
+    // COLLISION
+    checkCollision(dt);
+
+    // PROGRESS - LONGER RACE
     progress = Math.min(
       1,
-      progress + (speed * dt) / 3500
+      progress + (speed * dt) / PROGRESS_DISTANCE
     );
 
     const myCar = cars[uid];
 
-    // Smooth car movement
+    // SMOOTH CAR MOVEMENT
     myCar.position.x = THREE.MathUtils.damp(
       myCar.position.x,
       x,
@@ -1064,7 +1147,7 @@ function gameLoop(time) {
       dt
     );
 
-    // Car body steering tilt
+    // STEERING BODY TILT
     const targetRotation = steeringLeft
       ? 0.12
       : steeringRight
@@ -1078,12 +1161,25 @@ function gameLoop(time) {
       dt
     );
 
-    // Wheel rotation
+    // COLLISION SHAKE
+    if (collisionShake > 0) {
+      myCar.rotation.y =
+        Math.sin(time * 0.06) * collisionShake * collisionDirection;
+    } else {
+      myCar.rotation.y = THREE.MathUtils.damp(
+        myCar.rotation.y,
+        0,
+        8,
+        dt
+      );
+    }
+
+    // WHEELS
     myCar.userData.wheels.forEach(wheel => {
       wheel.rotation.x -= speed * dt * 0.035;
     });
 
-    // CAMERA FOLLOWS CAR
+    // THIRD PERSON CAMERA
     const targetCameraX = myCar.position.x * 0.42;
 
     camera.position.x = THREE.MathUtils.damp(
@@ -1100,7 +1196,12 @@ function gameLoop(time) {
       dt
     );
 
-    camera.position.z = 9.5 + (boostActive ? 1.2 : 0);
+    camera.position.z = THREE.MathUtils.damp(
+      camera.position.z,
+      9.5 + (boostActive ? 1.2 : 0),
+      4,
+      dt
+    );
 
     camera.lookAt(
       myCar.position.x * 0.25,
@@ -1129,28 +1230,34 @@ function gameLoop(time) {
     });
 
     // OPPONENT POSITION
-    Object.entries(cars).forEach(([playerId, car]) => {
-      if (playerId === uid) return;
+    if (opponentData) {
+      const opponentId = opponentData.uid;
+      const opponentCar = cars[opponentId];
 
-      const opponent = getPlayers().find(p => p.uid === playerId);
-
-      if (opponent) {
+      if (opponentCar) {
         const targetZ =
-          (progress - (Number(opponent.progress) || 0)) *
+          (progress - (Number(opponentData.progress) || 0)) *
           RACE_LENGTH;
 
-        car.position.z = THREE.MathUtils.damp(
-          car.position.z,
+        opponentCar.position.z = THREE.MathUtils.damp(
+          opponentCar.position.z,
           targetZ,
           5,
           dt
         );
 
-        car.userData.wheels.forEach(wheel => {
+        opponentCar.position.x = THREE.MathUtils.damp(
+          opponentCar.position.x,
+          Number(opponentData.x) || 0,
+          8,
+          dt
+        );
+
+        opponentCar.userData.wheels.forEach(wheel => {
           wheel.rotation.x -= speed * dt * 0.025;
         });
       }
-    });
+    }
 
     // PROGRESS HUD
     const myPercent = Math.floor(progress * 100);
@@ -1171,13 +1278,14 @@ function gameLoop(time) {
       }).catch(showError);
     }
 
-    // FINISH
+    // FINISH LINE
     if (progress >= 1) {
       ended = true;
       active = false;
 
       update(ref(db, `rooms/${room}/players/${uid}`), {
         progress: 1,
+        x,
         finishedAt: Date.now()
       }).catch(showError);
     }
@@ -1194,6 +1302,7 @@ function showResult(winnerUid) {
 
   active = false;
   ended = true;
+  clearKeys();
 
   $("winner").textContent =
     winnerUid === uid ? "YOU WIN!" : "RIVAL WINS!";
@@ -1229,6 +1338,21 @@ $("rematch").onclick = async () => {
       throw new Error("The current race has not finished.");
     }
 
+    // RESET BOTH PLAYERS
+    const resetData = {};
+
+    players.forEach((player, index) => {
+      resetData[`rooms/${room}/players/${player.uid}/progress`] = 0;
+
+      resetData[`rooms/${room}/players/${player.uid}/x`] =
+        index === 0 ? -2.2 : 2.2;
+
+      resetData[`rooms/${room}/players/${player.uid}/finishedAt`] = null;
+    });
+
+    await update(ref(db), resetData);
+
+    // START A FRESH RACE
     await update(ref(db, `rooms/${room}/meta`), {
       status: "racing",
       winnerUid: "",
@@ -1244,6 +1368,7 @@ $("rematch").onclick = async () => {
 async function leaveRoom() {
   active = false;
   ended = true;
+  clearKeys();
 
   if (roomUnsubscribe) {
     roomUnsubscribe();
@@ -1255,8 +1380,15 @@ async function leaveRoom() {
     playersUnsubscribe = null;
   }
 
-  if (countdownTimer) clearInterval(countdownTimer);
-  if (countdownTimeout) clearTimeout(countdownTimeout);
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+
+  if (countdownTimeout) {
+    clearTimeout(countdownTimeout);
+    countdownTimeout = null;
+  }
 
   if (room && uid) {
     try {
@@ -1271,6 +1403,7 @@ async function leaveRoom() {
   host = false;
   currentRaceStart = 0;
   winnerCheckRunning = false;
+  opponentData = null;
 
   showScreen("lobby");
   setStartButton(false);
@@ -1313,6 +1446,10 @@ $("back").onclick = () => {
 // RESIZE
 window.addEventListener("resize", resizeGame);
 
+window.addEventListener("orientationchange", () => {
+  setTimeout(resizeGame, 250);
+});
+
 // AUTH ERROR
 authReady.catch(error => {
   showError(error);
@@ -1320,5 +1457,5 @@ authReady.catch(error => {
   $("join").disabled = true;
 });
 
-// START
+// START GAME LOOP
 requestAnimationFrame(gameLoop);

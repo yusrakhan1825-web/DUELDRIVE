@@ -1,8 +1,12 @@
-
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=DM+Sans:wght@400;600;700;800&display=swap');
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  background: #080d16;
 }
 
 body {
@@ -19,6 +23,35 @@ button, input {
   font: inherit;
 }
 
+button {
+  border: 0;
+  border-radius: 8px;
+  padding: 14px 20px;
+  background: #d8ff54;
+  color: #11180b;
+  font-weight: 900;
+  letter-spacing: 1px;
+  cursor: pointer;
+  margin-top: 14px;
+  transition: .2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:hover {
+  filter: brightness(1.1);
+  transform: translateY(-2px);
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+input {
+  font: inherit;
+}
+
 .wrap {
   width: min(1100px, 92vw);
   margin: auto;
@@ -26,10 +59,11 @@ button, input {
 }
 
 header, nav {
-  height: 55px;
+  min-height: 55px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   border-bottom: 1px solid #ffffff22;
 }
 
@@ -113,30 +147,6 @@ input[type=color] {
   cursor: pointer;
 }
 
-button {
-  border: 0;
-  border-radius: 8px;
-  padding: 14px 20px;
-  background: #d8ff54;
-  color: #11180b;
-  font-weight: 900;
-  letter-spacing: 1px;
-  cursor: pointer;
-  margin-top: 14px;
-  transition: .2s;
-}
-
-button:hover {
-  filter: brightness(1.1);
-  transform: translateY(-2px);
-}
-
-button:disabled {
-  opacity: .5;
-  cursor: not-allowed;
-  transform: none;
-}
-
 .cards button {
   width: 100%;
 }
@@ -207,6 +217,8 @@ button:disabled {
   overflow: hidden;
   background: #111d2b;
   box-shadow: 0 20px 65px #0008;
+  isolation: isolate;
+  touch-action: none;
 }
 
 #three, #three canvas {
@@ -260,6 +272,7 @@ button:disabled {
   font: 900 110px 'Barlow Condensed';
   background: transparent;
   text-shadow: 0 5px 35px #000;
+  pointer-events: none;
 }
 
 .result h1 {
@@ -278,7 +291,7 @@ nav span {
   letter-spacing: 2px;
 }
 
-/* IN-GAME SPEEDOMETER */
+/* SPEEDOMETER */
 
 .game-hud {
   position: absolute;
@@ -352,13 +365,22 @@ nav span {
   text-shadow: 0 0 15px #31b9ff;
 }
 
+/* MOBILE CONTROLS */
+
 .touch-controls {
   display: none;
   position: absolute;
   z-index: 4;
-  inset: auto 15px 115px;
+  inset: auto 15px 105px;
   justify-content: space-between;
+  align-items: end;
   pointer-events: none;
+}
+
+.control-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
 }
 
 .touch-controls button {
@@ -367,23 +389,49 @@ nav span {
   height: 58px;
   margin: 0;
   padding: 0;
-  border-radius: 50%;
-  background: #07101dbb;
+  border-radius: 16px;
+  background: #07101dcc;
   border: 1px solid #ffffff66;
   color: white;
-  font-size: 22px;
+  font-size: 21px;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-controls button:active {
+  background: #d8ff54;
+  color: #10180b;
+  transform: scale(.94);
 }
 
 .touch-controls .boost-touch {
-  width: 72px;
-  height: 72px;
-  background: #31b9ffcc;
+  width: 65px;
+  height: 65px;
+  border-radius: 50%;
+  background: #31b9ffdd;
   color: #06121d;
-  font-size: 11px;
+  font-size: 10px;
 }
 
+.touch-controls .accelerate-touch {
+  background: #d8ff54dd;
+  color: #11180b;
+}
+
+.touch-controls .brake-touch {
+  background: #ff405dcc;
+  color: white;
+}
+
+/* TABLET / PHONE */
+
 @media (max-width: 650px) {
+  .wrap {
+    width: 92vw;
+    padding: 16px 0;
+  }
+
   .cards {
     grid-template-columns: 1fr;
   }
@@ -399,6 +447,7 @@ nav span {
   #stage {
     height: 65vh;
     min-height: 400px;
+    border-radius: 10px;
   }
 
   .touch-controls {
@@ -410,7 +459,7 @@ nav span {
   }
 
   .speed-panel {
-    min-width: 100px;
+    min-width: 90px;
     padding: 9px 12px;
   }
 
@@ -424,5 +473,95 @@ nav span {
 
   nav span {
     font-size: 8px;
+  }
+
+  .count {
+    font-size: 80px;
+  }
+
+  .room {
+    max-width: 100%;
+  }
+}
+
+/* LANDSCAPE PHONE */
+
+@media (max-width: 950px) and (orientation: landscape) {
+  .wrap {
+    width: 96vw;
+    padding: 8px 0;
+  }
+
+  #stage {
+    height: calc(100dvh - 115px);
+    min-height: 250px;
+  }
+
+  .touch-controls {
+    display: flex;
+    inset: auto 12px 65px;
+  }
+
+  .touch-controls button {
+    width: 48px;
+    height: 48px;
+  }
+
+  .touch-controls .boost-touch {
+    width: 54px;
+    height: 54px;
+  }
+
+  .game-hud {
+    inset: auto 8px 7px;
+  }
+
+  .speed-panel {
+    min-width: 85px;
+    padding: 7px 10px;
+  }
+
+  .speed-number {
+    font-size: 29px;
+  }
+
+  .nitro-panel {
+    width: 130px;
+    padding: 8px;
+  }
+
+  nav {
+    min-height: 40px;
+  }
+
+  .count {
+    font-size: 65px;
+  }
+}
+
+/* SMALL PHONE */
+
+@media (max-width: 380px) {
+  .touch-controls {
+    inset-inline: 8px;
+  }
+
+  .control-group {
+    gap: 5px;
+  }
+
+  .touch-controls button {
+    width: 46px;
+    height: 46px;
+    font-size: 17px;
+  }
+
+  .touch-controls .boost-touch {
+    width: 54px;
+    height: 54px;
+  }
+
+  .nitro-panel {
+    width: 115px;
   }
 }
